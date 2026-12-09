@@ -45,6 +45,14 @@ import { downloadFile, guardServerOnly, uploadFile } from "./utils";
 
 export { UTFile };
 
+/**
+ * Matches keys that a URL parser would not keep as a plain path: query and
+ * fragment delimiters, backslashes, stripped whitespace, and dot segments
+ * (including their percent-encoded forms). A signed URL built from such a key
+ * would point somewhere other than the file the key names.
+ */
+const URL_STRUCTURE_PATTERN = /[?#\\\t\n\r]|(^|\/)(\.|%2e){1,2}(\/|$)/i;
+
 export class UTApi {
   private fetch: FetchEsque;
   private defaultKeyType: "fileKey" | "customId";
@@ -430,6 +438,14 @@ export class UTApi {
       throw new UploadThingError({
         code: "BAD_REQUEST",
         message: "expiresIn must be less than 7 days (604800 seconds).",
+      });
+    }
+
+    if (URL_STRUCTURE_PATTERN.test(key)) {
+      throw new UploadThingError({
+        code: "BAD_REQUEST",
+        message:
+          "key must not contain '?', '#', '\\', whitespace control characters, or '.' and '..' path segments.",
       });
     }
 

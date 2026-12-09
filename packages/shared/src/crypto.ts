@@ -152,7 +152,8 @@ export const generateSignedURL = (
       : 60 * 60;
 
     const expirationTime = Date.now() + ttl * 1000;
-    parsedURL.searchParams.append("expires", expirationTime.toString());
+    // `set` so the URL only ever carries the expiration computed here
+    parsedURL.searchParams.set("expires", expirationTime.toString());
 
     if (opts.data) {
       Object.entries(opts.data).forEach(([key, value]) => {
