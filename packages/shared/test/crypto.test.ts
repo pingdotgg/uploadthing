@@ -69,6 +69,20 @@ describe("crypto sign / verify", () => {
     }),
   );
 
+  it.effect("replaces an existing expires param", () =>
+    Effect.gen(function* () {
+      const signedURL = yield* generateSignedURL(
+        "https://example.com?expires=1",
+        Redacted.make("foo-123"),
+        { ttlInSeconds: 60 },
+      );
+
+      const expires = new URL(signedURL).searchParams.getAll("expires");
+      expect(expires).toHaveLength(1);
+      expect(Number(expires[0])).toBeGreaterThan(Date.now());
+    }),
+  );
+
   it.effect("generates and verifies a signed URL", () =>
     Effect.gen(function* () {
       const url = "https://example.com";

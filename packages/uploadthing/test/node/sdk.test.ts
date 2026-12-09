@@ -422,6 +422,31 @@ describe("generateSignedURL", () => {
     expect(result.ufsUrl).toMatch(/[?&]signature=[A-Za-z0-9-_]+/);
   });
 
+  it("keeps keys with nested segments and encoded characters intact", async () => {
+    const utapi = new UTApi({ token: testToken.encoded });
+    const { ufsUrl } = await utapi.generateSignedURL(
+      "users/1/my%20file.v2.png",
+    );
+
+    expect(new URL(ufsUrl).pathname).toBe("/f/users/1/my%20file.v2.png");
+  });
+
+  it.each([
+    "foo?expires=1",
+    "foo#bar",
+    "foo\\bar",
+    "fo\to",
+    "../foo",
+    "foo/../bar",
+    "foo/%2E%2e/bar",
+    "foo/.",
+  ])("throws if key is not a plain path (%j)", async (key) => {
+    const utapi = new UTApi({ token: testToken.encoded });
+    await expect(() => utapi.generateSignedURL(key)).rejects.toThrow(
+      "key must not contain",
+    );
+  });
+
   it("throws if expiresIn is invalid", async () => {
     const utapi = new UTApi({ token: testToken.encoded });
     await expect(() =>
