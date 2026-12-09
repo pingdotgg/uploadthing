@@ -237,7 +237,9 @@ Environment variables follows the naming convention of `UPLOADTHING_<NAME>`
     The full, absolute URL to where your route handler is hosted. This is called
     via webhook after your file is uploaded. UploadThing attempts to
     automatically detect this value based on the request URL and headers. You
-    can override this if the automatic detection fails.
+    can override this if the automatic detection fails. We recommend setting it
+    explicitly in production when you self-host or run behind a reverse proxy,
+    so the URL does not depend on the `Host` header of incoming requests.
   </Property>
   <Property
     name="token"

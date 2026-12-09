@@ -47,6 +47,13 @@ import {
 import { UTFiles, UTRegion } from "./types";
 import type { AnyFileRoute, UTEvents } from "./types";
 
+/**
+ * Reserved metadata key holding the slug of the route an upload was registered
+ * for. UploadThing sends the metadata back as part of the signed callback
+ * payload, which lets the callback be matched to the route it belongs to.
+ */
+const ROUTE_SLUG_KEY = "x-ut-slug";
+
 export class AdapterArguments extends Context.Tag(
   "uploadthing/AdapterArguments",
 )<AdapterArguments, Record<string, unknown>>() {}
@@ -179,7 +186,7 @@ export const createRequestHandler = <TRouter extends FileRouter>(
           }),
         ),
         Match.when({ actionType: undefined, uploadthingHook: "callback" }, () =>
-          handleCallbackRequest({ uploadable, fePackage, beAdapter }),
+          handleCallbackRequest({ uploadable, fePackage, beAdapter, slug }),
         ),
         Match.when({ actionType: undefined, uploadthingHook: "error" }, () =>
           handleErrorRequest({ uploadable }),
@@ -304,9 +311,10 @@ const handleCallbackRequest = (opts: {
   uploadable: AnyFileRoute;
   fePackage: string;
   beAdapter: string;
+  slug: string;
 }) =>
   Effect.gen(function* () {
-    const { uploadable, fePackage, beAdapter } = opts;
+    const { uploadable, fePackage, beAdapter, slug } = opts;
     const request = yield* HttpServerRequest.HttpServerRequest;
     const { apiKey } = yield* UTToken;
     const verified = yield* verifySignature(
@@ -335,6 +343,18 @@ const handleCallbackRequest = (opts: {
       Effect.annotateLogs("json", requestInput),
     );
 
+    // Uploads registered before the slug was added to the metadata carry no
+    // slug, so only a slug that is present and different is rejected.
+    const { [ROUTE_SLUG_KEY]: registeredSlug, ...metadata } =
+      requestInput.metadata;
+    if (registeredSlug !== undefined && registeredSlug !== slug) {
+      yield* Effect.logError("Callback does not belong to this route");
+      return yield* new UploadThingError({
+        code: "BAD_REQUEST",
+        message: "Callback does not belong to this route",
+      });
+    }
+
     /**
      * Run `.onUploadComplete` as a daemon to prevent the
      * request from UT to potentially timeout.
@@ -360,7 +380,7 @@ const handleCallbackRequest = (opts: {
                 return requestInput.file.appUrl;
               },
             },
-            metadata: requestInput.metadata,
+            metadata,
           }) as Promise<unknown>,
         catch: (error) =>
           new UploadThingError({
@@ -624,7 +644,7 @@ const handleUploadAction = (opts: {
       }),
       HttpClientRequest.bodyJson({
         fileKeys: presignedUrls.map(({ key }) => key),
-        metadata: metadata,
+        metadata: { ...metadata, [ROUTE_SLUG_KEY]: slug },
         isDev,
         callbackUrl: devHookRequest.url,
         callbackSlug: slug,

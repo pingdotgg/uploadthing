@@ -409,7 +409,7 @@ describe(".onUploadComplete()", () => {
   it("forwards correct args to onUploadComplete handler", async () => {
     const payload = JSON.stringify({
       status: "uploaded",
-      metadata: {},
+      metadata: { "x-ut-slug": "imageUploader" },
       origin: "https://example.com",
       file: new UploadedFileData({
         url: `${UTFS_URL}/f/some-random-key.png`,
@@ -457,6 +457,45 @@ describe(".onUploadComplete()", () => {
       },
       metadata: {},
     });
+  });
+
+  it("is blocked when the upload was registered for another route", async () => {
+    const payload = JSON.stringify({
+      status: "uploaded",
+      metadata: { "x-ut-slug": "withInput" },
+      origin: "https://example.com",
+      file: new UploadedFileData({
+        url: `${UTFS_URL}/f/some-random-key.png`,
+        appUrl: `${UTFS_URL}/a/${testToken.decoded.appId}/f/some-random-key.png`,
+        ufsUrl: `https://${testToken.decoded.appId}.${UFS_HOST}/f/some-random-key.png`,
+        name: "foo.png",
+        key: "some-random-key.png",
+        size: 48,
+        type: "image/png",
+        customId: null,
+        fileHash: "some-md5-hash",
+      }),
+    });
+    const signature = await Effect.runPromise(
+      signPayload(payload, testToken.decoded.apiKey),
+    );
+
+    const res = await handler(
+      new Request(createApiUrl("imageUploader"), {
+        method: "POST",
+        headers: {
+          "uploadthing-hook": "callback",
+          "x-uploadthing-signature": signature,
+        },
+        body: payload,
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({
+      message: "Callback does not belong to this route",
+    });
+    expect(uploadCompleteMock).not.toHaveBeenCalled();
   });
 
   it("is blocked on missing signature", async () => {
