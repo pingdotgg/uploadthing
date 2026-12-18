@@ -107,22 +107,30 @@ export const GENERATE_useImageUploader = <
       });
       if (response.canceled) return opts.onCancel?.();
 
-      const files = await Promise.all(
-        response.assets.map(async (a) => {
-          const blob = await initOpts.fetch(a.uri).then((r) => r.blob());
-          const n = a.fileName ?? a.uri.split("/").pop() ?? "unknown-filename";
-          const file = new File([blob], n, {
-            type: a.mimeType ?? a.type ?? "application/octet-stream",
-          });
-          /**
-           * According to React Native's FormData implementation:
-           * "a "blob", which in React Native just means an object with a uri attribute"
-           * @see https://github.com/facebook/react-native/blob/030663bb0634fc76f811cdc63e4d09e7ca32f3d4/packages/react-native/Libraries/Network/FormData.js#L78C1-L82C48
-           */
-          const RNFormDataCompatibleFile = Object.assign(file, { uri: a.uri });
-          return RNFormDataCompatibleFile;
-        }),
-      );
+      const files = response.assets.map((a) => {
+        const name =
+          a.fileName ?? a.uri.split("/").pop() ?? "unknown-filename";
+        const type =
+          a.mimeType ?? a.type ?? "application/octet-stream";
+        const size = a.fileSize;
+
+        if (typeof size !== "number" || size <= 0) {
+          throw new Error(`Invalid image file size: ${name}`);
+        }
+
+        /**
+         * React Native FormData supports URI-backed file objects.
+         * Avoid fetch(uri).blob() because it may produce an incorrect
+         * Blob size for local image URIs in React Native.
+         */
+        return {
+          uri: a.uri,
+          name,
+          type,
+          size,
+          lastModified: Date.now(),
+        };
+      });
 
       // This cast works cause you can append { uri, type, name } as FormData
       return startUpload(
