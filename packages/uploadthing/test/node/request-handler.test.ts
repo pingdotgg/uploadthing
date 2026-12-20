@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
-import { describe, expect, it } from "vitest";
+import * as Schema from "effect/Schema";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { signPayload } from "@uploadthing/shared";
@@ -15,7 +16,11 @@ import {
   uploadCompleteMock,
   UTFS_URL,
 } from "../__test-helpers";
-import { UploadedFileData } from "../../src/_internal/shared-schemas";
+import {
+  ParsedToken,
+  UploadedFileData,
+  UploadThingToken,
+} from "../../src/_internal/shared-schemas";
 import { createRouteHandler, createUploadthing } from "../../src/server";
 
 const f = createUploadthing({
@@ -75,6 +80,7 @@ const handler = createRouteHandler({
   config: {
     token: testToken.encoded,
     logLevel: "Fatal",
+    fetch: async () => Response.json({ ok: true }),
   },
 });
 
@@ -406,6 +412,116 @@ describe(".middleware()", () => {
 });
 
 describe(".onUploadComplete()", () => {
+  describe.each([
+    {
+      name: "default ingest",
+      config: { token: testToken.encoded },
+      expectedUrl: "https://fra1.ingest.uploadthing.com/callback-result",
+    },
+    {
+      name: "custom ingest URL",
+      config: {
+        token: testToken.encoded,
+        ingestUrl: "https://ingest.example.com/",
+      },
+      expectedUrl: "https://ingest.example.com/callback-result",
+    },
+    {
+      name: "local development ingest URL",
+      config: {
+        token: testToken.encoded,
+        ingestUrl: "http://localhost:1234",
+        isDev: true,
+      },
+      expectedUrl: "http://localhost:1234/callback-result",
+    },
+    {
+      name: "token ingest host",
+      config: {
+        token: Schema.encodeSync(UploadThingToken)(
+          ParsedToken.make({
+            ...testToken.decoded,
+            ingestHost: "ingest.example.com",
+            regions: ["dub1"],
+          }),
+        ),
+      },
+      expectedUrl: "https://dub1.ingest.example.com/callback-result",
+    },
+  ])("$name", ({ config, expectedUrl }) => {
+    it.each([
+      "https://fra1.ingest.uploadthing.com",
+      "https://example.com",
+      "https://fra1.ingest.uploadthing.com.example.com",
+      "http://127.0.0.1:1234",
+      "file:///tmp/callback",
+      "not a URL",
+      "",
+    ])("uses configured ingest instead of body origin %j", async (origin) => {
+      const requests: Request[] = [];
+      const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+        requests.push(new Request(input, init));
+        return Response.json({ ok: true });
+      });
+      const daemons: Promise<unknown>[] = [];
+      const callbackHandler = createRouteHandler({
+        router,
+        config: {
+          ...config,
+          fetch,
+          logLevel: "Fatal",
+          handleDaemonPromise: (promise) => {
+            daemons.push(promise);
+          },
+        },
+      });
+      const payload = JSON.stringify({
+        status: "uploaded",
+        metadata: {},
+        origin,
+        file: {
+          url: `${UTFS_URL}/f/key`,
+          appUrl: `${UTFS_URL}/a/app-1/f/key`,
+          ufsUrl: `https://app-1.${UFS_HOST}/f/key`,
+          name: "foo.png",
+          key: "key",
+          size: 48,
+          type: "image/png",
+          customId: null,
+          fileHash: "some-md5-hash",
+        },
+      });
+      const signature = await Effect.runPromise(
+        signPayload(payload, testToken.decoded.apiKey),
+      );
+      const res = await callbackHandler(
+        new Request(createApiUrl("imageUploader"), {
+          method: "POST",
+          headers: {
+            "uploadthing-hook": "callback",
+            "x-uploadthing-signature": signature,
+          },
+          body: payload,
+        }),
+      );
+
+      await Promise.all(daemons);
+      expect(res.status).toBe(200);
+      expect(uploadCompleteMock).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledOnce();
+      const [request] = requests;
+      expect(request?.url).toBe(expectedUrl);
+      expect(request?.method).toBe("POST");
+      expect(request?.headers.get("x-uploadthing-api-key")).toBe(
+        Redacted.value(testToken.decoded.apiKey),
+      );
+      await expect(request?.json()).resolves.toEqual({
+        fileKey: "key",
+        callbackData: null,
+      });
+    });
+  });
+
   it("forwards correct args to onUploadComplete handler", async () => {
     const payload = JSON.stringify({
       status: "uploaded",
