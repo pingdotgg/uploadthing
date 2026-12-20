@@ -54,10 +54,36 @@ export const docsParams = zodParams(
 
 export const blogParams = zodParams(
   z.object({
-    authors: z.array(
-      z.object({ name: z.string(), role: z.string(), src: z.string() }),
-    ),
-    title: z.string(),
+    authors: z
+      .array(
+        z.object({
+          name: z.string().max(100),
+          role: z.string().max(100),
+          src: z
+            .string()
+            .max(2048)
+            .url()
+            .refine((src) => {
+              let url: URL;
+              try {
+                url = new URL(src);
+              } catch {
+                return false;
+              }
+              return (
+                url.protocol === "https:" &&
+                ["github.com", "avatars.githubusercontent.com"].includes(
+                  url.hostname,
+                ) &&
+                !url.username &&
+                !url.password &&
+                !url.port
+              );
+            }, "Avatar URL must use HTTPS on github.com or avatars.githubusercontent.com without credentials or a nonstandard port"),
+        }),
+      )
+      .max(4),
+    title: z.string().max(200),
   }),
 );
 
