@@ -382,8 +382,9 @@ const handleCallbackRequest = (opts: {
         HttpClient.filterStatusOk,
       );
 
+      const ingestUrl = yield* IngestUrl(undefined);
       yield* HttpClientRequest.post(`/callback-result`).pipe(
-        HttpClientRequest.prependUrl(requestInput.origin),
+        HttpClientRequest.prependUrl(ingestUrl),
         HttpClientRequest.setHeaders({
           "x-uploadthing-api-key": Redacted.value(apiKey),
           "x-uploadthing-version": pkgJson.version,

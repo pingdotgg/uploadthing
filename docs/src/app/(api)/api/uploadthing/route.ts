@@ -1,20 +1,19 @@
-import { createRouteHandler, createUploadthing } from "uploadthing/next";
+import { createUploadthing } from "uploadthing/next";
 
 const f = createUploadthing();
-const router = {
+const _router = {
   mockRoute: f(["image"])
     .middleware(() => {
       throw new Error("This is just a mock route, you cant use it");
       return {};
     })
-    .onUploadComplete(() => {}),
+    .onUploadComplete(() => undefined),
 };
-export type UploadRouter = typeof router;
+export type UploadRouter = typeof _router;
 
-export const { GET, POST } = createRouteHandler({
-  router,
-  config: {
-    token:
-      "eyJhcHBJZCI6ImFwcC0xIiwiYXBpS2V5Ijoic2tfZm9vIiwicmVnaW9ucyI6WyJmcmExIl19",
-  },
-});
+// The router supplies types for the theming demos, not an upload endpoint.
+export function GET() {
+  return new Response(null, { status: 404 });
+}
+
+export const POST = GET;
