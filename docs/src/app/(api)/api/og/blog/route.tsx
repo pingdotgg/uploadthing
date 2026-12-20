@@ -5,16 +5,16 @@ import { blogParams, getFont } from "../utils";
 export const runtime = "edge";
 
 export const GET = async (req: Request) => {
-  const poppins = await getFont({
-    family: "Poppins",
-    weights: [400, 700, 900],
-  });
-
   const parsed = blogParams.decodeRequest(req);
 
   if (!parsed.success) {
     return new Response(parsed.error.toString(), { status: 400 });
   }
+
+  const poppins = await getFont({
+    family: "Poppins",
+    weights: [400, 700, 900],
+  });
 
   const props = parsed.data.input;
 
@@ -50,6 +50,10 @@ export const GET = async (req: Request) => {
     {
       width: 1200,
       height: 600,
+      headers: {
+        "Cache-Control":
+          "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+      },
       fonts: [
         { name: "Poppins", data: poppins[900], weight: 900 },
         { name: "Poppins", data: poppins[700], weight: 700 },
